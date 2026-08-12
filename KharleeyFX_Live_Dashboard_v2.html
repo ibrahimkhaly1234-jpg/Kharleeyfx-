@@ -1,0 +1,912 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Kharleey FX — Live Trading Command Center</title>
+<style>
+  :root {
+    --bg-deep: #070711;
+    --bg-card: rgba(18,18,35,0.85);
+    --border: rgba(255,255,255,0.07);
+    --cyan: #00d4ff;
+    --green: #00ff88;
+    --red: #ff4757;
+    --amber: #ffc107;
+    --purple: #a855f7;
+    --pink: #ec4899;
+    --orange: #ff7b00;
+    --text: #e2e8f0;
+    --text-dim: #94a3b8;
+  }
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body {
+    background: var(--bg-deep);
+    color: var(--text);
+    font-family: 'Segoe UI', system-ui, sans-serif;
+    min-height:100vh;
+    overflow-x:hidden;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .ambient {
+    position:fixed; inset:0; z-index:0; pointer-events:none;
+    background:
+      radial-gradient(ellipse at 15% 10%, rgba(0,212,255,0.06) 0%, transparent 50%),
+      radial-gradient(ellipse at 85% 90%, rgba(168,85,247,0.05) 0%, transparent 50%);
+  }
+  .app { position:relative; z-index:1; max-width:520px; margin:0 auto; padding:16px; padding-bottom:120px; }
+
+  /* Header */
+  .header { text-align:center; padding:20px 0 8px; }
+  .header .logo { font-size:1.5rem; font-weight:800; letter-spacing:-0.5px;
+    background: linear-gradient(135deg, var(--cyan), var(--purple), var(--pink));
+    -webkit-background-clip:text; -webkit-text-fill-color:transparent; }
+  .header .sub { color:var(--text-dim); font-size:0.8rem; margin-top:3px; }
+
+  /* Connection bar */
+  .conn-bar { display:flex; gap:6px; justify-content:center; margin:10px 0; flex-wrap:wrap; }
+  .conn-pill {
+    display:flex; align-items:center; gap:5px;
+    background:var(--bg-card); border:1px solid var(--border);
+    border-radius:20px; padding:5px 12px; font-size:0.7rem; font-weight:600;
+    backdrop-filter:blur(12px);
+  }
+  .conn-pill .dot { width:7px; height:7px; border-radius:50%; }
+  .dot.g { background:var(--green); box-shadow:0 0 8px var(--green); }
+  .dot.r { background:var(--red); box-shadow:0 0 8px var(--red); }
+  .dot.a { background:var(--amber); box-shadow:0 0 8px var(--amber); }
+  .conn-pill.on { border-color:rgba(0,255,136,0.3); }
+  .conn-pill.off { border-color:rgba(255,71,87,0.3); }
+
+  /* MASTER BOT SWITCH */
+  .master-switch {
+    background: linear-gradient(135deg, rgba(0,212,255,0.1), rgba(168,85,247,0.1));
+    border:1px solid rgba(0,212,255,0.2);
+    border-radius:20px; padding:20px; margin:16px 0;
+    backdrop-filter:blur(12px); text-align:center;
+  }
+  .master-switch .title { font-size:1.1rem; font-weight:700; margin-bottom:4px; }
+  .master-switch .desc { font-size:0.8rem; color:var(--text-dim); margin-bottom:16px; }
+  .big-toggle {
+    width:80px; height:44px; position:relative; display:inline-block;
+  }
+  .big-toggle input { opacity:0; width:0; height:0; }
+  .big-slider { position:absolute; cursor:pointer; inset:0; border-radius:44px; transition:0.4s;
+    background:rgba(255,255,255,0.08); border:2px solid var(--border); }
+  .big-slider:before { position:absolute; content:""; height:34px; width:34px; left:3px; bottom:3px;
+    border-radius:50%; background:var(--text-dim); transition:0.4s; box-shadow:0 2px 8px rgba(0,0,0,0.3); }
+  input:checked + .big-slider { background:rgba(0,255,136,0.15); border-color:rgba(0,255,136,0.4); }
+  input:checked + .big-slider:before { transform:translateX(36px); background:var(--green); box-shadow:0 0 15px var(--green); }
+  .master-status { margin-top:12px; font-size:0.85rem; font-weight:600; }
+  .master-status.on { color:var(--green); }
+  .master-status.off { color:var(--red); }
+  .master-status.news { color:var(--amber); }
+
+  /* News Alert Banner */
+  .news-banner {
+    background: linear-gradient(90deg, rgba(255,123,0,0.15), rgba(255,193,7,0.1));
+    border:1px solid rgba(255,193,7,0.3);
+    border-radius:14px; padding:14px; margin:12px 0;
+    backdrop-filter:blur(12px); display:none;
+  }
+  .news-banner.show { display:block; animation:slideDown 0.4s ease; }
+  @keyframes slideDown { from{opacity:0;transform:translateY(-10px)} to{opacity:1;transform:translateY(0)} }
+  .news-banner .news-title { font-size:0.85rem; font-weight:700; color:var(--amber); display:flex; align-items:center; gap:6px; }
+  .news-banner .news-text { font-size:0.8rem; color:var(--text-dim); margin-top:4px; }
+  .news-banner .countdown { font-size:0.75rem; color:var(--orange); font-weight:700; margin-top:6px; }
+
+  /* Metrics */
+  .metrics { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin:16px 0; }
+  .metric {
+    background:var(--bg-card); border:1px solid var(--border);
+    border-radius:16px; padding:14px; text-align:center;
+    backdrop-filter:blur(12px);
+  }
+  .metric .lbl { font-size:0.65rem; color:var(--text-dim); text-transform:uppercase; letter-spacing:1px; }
+  .metric .val { font-size:1.4rem; font-weight:700; margin-top:5px; }
+  .metric .val.g { color:var(--green); text-shadow:0 0 10px rgba(0,255,136,0.2); }
+  .metric .val.r { color:var(--red); text-shadow:0 0 10px rgba(255,71,87,0.2); }
+  .metric .val.c { color:var(--cyan); }
+  .metric .val.a { color:var(--amber); }
+  .metric .sub { font-size:0.7rem; color:var(--text-dim); margin-top:3px; }
+
+  /* Risk & Lot Section */
+  .control-panel {
+    background:var(--bg-card); border:1px solid var(--border);
+    border-radius:16px; padding:16px; margin:16px 0;
+    backdrop-filter:blur(12px);
+  }
+  .control-panel h3 { font-size:0.95rem; margin-bottom:14px; display:flex; align-items:center; gap:8px; }
+  .control-row { display:flex; justify-content:space-between; align-items:center; padding:10px 0; border-bottom:1px solid var(--border); }
+  .control-row:last-child { border-bottom:none; }
+  .control-row .info { flex:1; }
+  .control-row .name { font-size:0.85rem; font-weight:600; }
+  .control-row .desc { font-size:0.7rem; color:var(--text-dim); margin-top:2px; }
+
+  /* Slider */
+  .slider-wrap { display:flex; align-items:center; gap:10px; flex:1; justify-content:flex-end; }
+  input[type=range] { -webkit-appearance:none; width:100px; height:6px; border-radius:3px; background:rgba(255,255,255,0.1); outline:none; }
+  input[type=range]::-webkit-slider-thumb { -webkit-appearance:none; width:18px; height:18px; border-radius:50%; background:var(--cyan); cursor:pointer; box-shadow:0 0 10px rgba(0,212,255,0.4); }
+  .slider-val { font-size:1rem; font-weight:700; color:var(--cyan); min-width:45px; text-align:right; }
+
+  /* Lot display */
+  .lot-display {
+    background:rgba(0,0,0,0.3); border:1px solid var(--border); border-radius:12px;
+    padding:14px; margin-top:12px; text-align:center;
+  }
+  .lot-display .lot-title { font-size:0.75rem; color:var(--text-dim); text-transform:uppercase; letter-spacing:1px; }
+  .lot-display .lot-size { font-size:2rem; font-weight:800; color:var(--cyan); margin:6px 0; }
+  .lot-display .lot-breakdown { font-size:0.75rem; color:var(--text-dim); }
+  .lot-display .lot-visual { display:flex; justify-content:center; gap:6px; margin-top:10px; }
+  .lot-bar { width:28px; border-radius:4px; background:rgba(0,212,255,0.2); border:1px solid rgba(0,212,255,0.3); position:relative; }
+  .lot-bar .fill { position:absolute; bottom:0; left:0; right:0; background:var(--cyan); border-radius:0 0 4px 4px; transition:height 0.5s; }
+  .lot-bar .label { position:absolute; bottom:-18px; left:50%; transform:translateX(-50%); font-size:0.6rem; color:var(--text-dim); white-space:nowrap; }
+
+  /* Position Split Toggle */
+  .split-toggle { display:flex; gap:8px; margin-top:10px; }
+  .split-btn { flex:1; padding:10px; border-radius:10px; border:1px solid var(--border); background:rgba(255,255,255,0.03); color:var(--text-dim); font-size:0.8rem; font-weight:600; cursor:pointer; transition:0.2s; }
+  .split-btn.active { background:rgba(0,212,255,0.15); color:var(--cyan); border-color:rgba(0,212,255,0.3); }
+
+  /* Economic Calendar */
+  .calendar-panel {
+    background:var(--bg-card); border:1px solid var(--border);
+    border-radius:16px; padding:16px; margin:16px 0;
+    backdrop-filter:blur(12px);
+  }
+  .calendar-panel h3 { font-size:0.95rem; margin-bottom:14px; display:flex; align-items:center; gap:8px; }
+  .cal-row {
+    display:flex; align-items:center; gap:10px; padding:10px 0; border-bottom:1px solid var(--border);
+  }
+  .cal-row:last-child { border-bottom:none; }
+  .impact-dot { width:10px; height:10px; border-radius:50%; flex-shrink:0; }
+  .impact-dot.high { background:var(--red); box-shadow:0 0 8px var(--red); }
+  .impact-dot.medium { background:var(--amber); box-shadow:0 0 8px var(--amber); }
+  .impact-dot.low { background:var(--green); box-shadow:0 0 8px var(--green); }
+  .cal-info { flex:1; }
+  .cal-info .event { font-size:0.85rem; font-weight:600; }
+  .cal-info .curr { font-size:0.7rem; color:var(--text-dim); }
+  .cal-time { font-size:0.75rem; color:var(--text-dim); text-align:right; }
+  .cal-time .when { color:var(--cyan); font-weight:600; }
+
+  /* Pairs Section */
+  .section-title {
+    font-size:0.95rem; font-weight:700; margin:24px 0 12px;
+    display:flex; align-items:center; gap:8px;
+  }
+  .section-title .line { flex:1; height:1px; background:var(--border); }
+  .live-dot { display:inline-block; width:7px; height:7px; border-radius:50%; background:var(--green); animation:pulse 1.5s infinite; }
+  @keyframes pulse { 0%,100%{opacity:1;transform:scale(1)} 50%{opacity:0.4;transform:scale(1.4)} }
+
+  .pair-card {
+    background:var(--bg-card); border:1px solid var(--border);
+    border-radius:16px; padding:16px; margin-bottom:12px;
+    backdrop-filter:blur(12px); position:relative; overflow:hidden;
+  }
+  .pair-card::before { content:''; position:absolute; top:0; left:0; right:0; height:3px;
+    background:linear-gradient(90deg, var(--cyan), var(--purple)); }
+  .pair-card.news-blocked::after {
+    content:'⛔ NEWS BLOCKED'; position:absolute; inset:0; background:rgba(10,10,26,0.92);
+    display:flex; align-items:center; justify-content:center; font-size:1rem; font-weight:700;
+    color:var(--amber); letter-spacing:2px; z-index:10;
+  }
+  .pair-header { display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; }
+  .pair-name { font-size:1.05rem; font-weight:700; }
+  .signal { padding:4px 12px; border-radius:20px; font-size:0.75rem; font-weight:700; }
+  .signal.buy { background:rgba(0,255,136,0.12); color:var(--green); border:1px solid rgba(0,255,136,0.25); }
+  .signal.sell { background:rgba(255,71,87,0.12); color:var(--red); border:1px solid rgba(255,71,87,0.25); }
+  .signal.neutral { background:rgba(255,193,7,0.12); color:var(--amber); border:1px solid rgba(255,193,7,0.25); }
+  .price-big { font-size:1.5rem; font-weight:700; font-family:monospace; letter-spacing:-1px; }
+  .price-big.g { color:var(--green); }
+  .price-big.r { color:var(--red); }
+  .mini-chart { height:36px; margin:6px 0; display:flex; align-items:flex-end; gap:1.5px; }
+  .m-bar { flex:1; border-radius:1.5px; transition:height 0.5s; }
+  .pair-grid { display:grid; grid-template-columns:1fr 1fr 1fr; gap:6px; margin-top:8px; }
+  .p-stat { text-align:center; }
+  .p-stat .l { font-size:0.6rem; color:var(--text-dim); text-transform:uppercase; }
+  .p-stat .v { font-size:0.8rem; font-weight:600; }
+
+  /* Trades */
+  .trades-wrap { background:var(--bg-card); border:1px solid var(--border); border-radius:16px; overflow:hidden; }
+  .t-row { display:grid; grid-template-columns:1fr 0.8fr 1fr 0.8fr; padding:12px 14px; border-bottom:1px solid var(--border); align-items:center; font-size:0.8rem; }
+  .t-row:last-child { border-bottom:none; }
+  .t-row.h { background:rgba(0,212,255,0.04); font-size:0.65rem; text-transform:uppercase; letter-spacing:1px; color:var(--cyan); font-weight:700; }
+  .t-row .c { text-align:center; }
+  .t-row .c:first-child { text-align:left; }
+  .t-row .c:last-child { text-align:right; }
+  .badge { padding:3px 10px; border-radius:12px; font-size:0.7rem; font-weight:700; }
+  .badge.buy { background:rgba(0,255,136,0.12); color:var(--green); }
+  .badge.sell { background:rgba(255,71,87,0.12); color:var(--red); }
+  .badge.win { background:rgba(0,255,136,0.12); color:var(--green); }
+  .badge.loss { background:rgba(255,71,87,0.12); color:var(--red); }
+  .badge.open { background:rgba(0,212,255,0.12); color:var(--cyan); }
+
+  /* Broker Connect */
+  .broker-panel {
+    background:var(--bg-card); border:1px solid var(--border);
+    border-radius:16px; padding:16px; margin:16px 0;
+    backdrop-filter:blur(12px);
+  }
+  .broker-panel h3 { font-size:0.95rem; margin-bottom:12px; }
+  .broker-panel p { font-size:0.8rem; color:var(--text-dim); margin-bottom:12px; }
+  .inp { margin-bottom:10px; }
+  .inp label { display:block; font-size:0.7rem; color:var(--text-dim); margin-bottom:3px; text-transform:uppercase; letter-spacing:1px; }
+  .inp input { width:100%; padding:11px 13px; border-radius:10px; border:1px solid var(--border); background:rgba(0,0,0,0.3); color:var(--text); font-size:0.9rem; outline:none; }
+  .inp input:focus { border-color:var(--cyan); }
+  .btn { width:100%; padding:13px; border-radius:12px; border:none; font-size:0.9rem; font-weight:700; cursor:pointer; transition:0.3s; margin-bottom:8px; }
+  .btn.pri { background:linear-gradient(135deg, var(--cyan), var(--purple)); color:#fff; }
+  .btn.pri:hover { transform:translateY(-2px); box-shadow:0 8px 25px rgba(0,212,255,0.3); }
+  .btn.sec { background:rgba(255,255,255,0.05); color:var(--text); border:1px solid var(--border); }
+  .btn.sec:hover { background:rgba(255,255,255,0.1); }
+  .hidden { display:none !important; }
+
+  /* Toast */
+  .toast { position:fixed; bottom:80px; left:50%; transform:translateX(-50%) translateY(100px);
+    background:var(--bg-card); border:1px solid var(--border); border-radius:12px;
+    padding:14px 24px; font-size:0.85rem; font-weight:600; backdrop-filter:blur(20px);
+    z-index:100; transition:transform 0.4s; box-shadow:0 10px 40px rgba(0,0,0,0.5); white-space:nowrap;
+  }
+  .toast.show { transform:translateX(-50%) translateY(0); }
+  .toast.ok { border-color:var(--green); color:var(--green); }
+  .toast.err { border-color:var(--red); color:var(--red); }
+  .toast.warn { border-color:var(--amber); color:var(--amber); }
+
+  /* Bottom nav */
+  .bottom-nav { position:fixed; bottom:0; left:0; right:0;
+    background:rgba(7,7,17,0.95); backdrop-filter:blur(20px);
+    border-top:1px solid var(--border); z-index:50;
+    display:flex; justify-content:space-around; padding:6px 0;
+  }
+  .nav-item { display:flex; flex-direction:column; align-items:center; gap:3px; padding:6px 14px; cursor:pointer; opacity:0.4; transition:0.2s; }
+  .nav-item.active { opacity:1; }
+  .nav-item .ic { font-size:1.2rem; }
+  .nav-item .lb { font-size:0.6rem; }
+
+  .fade-in { animation:fadeIn 0.4s ease; }
+  @keyframes fadeIn { from{opacity:0;transform:translateY(8px)} to{opacity:1;transform:translateY(0)} }
+
+  /* News sources indicator */
+  .news-sources { display:flex; gap:8px; margin-top:8px; flex-wrap:wrap; }
+  .news-src { font-size:0.65rem; padding:3px 8px; border-radius:10px; background:rgba(255,255,255,0.05); color:var(--text-dim); }
+  .news-src.active { background:rgba(0,255,136,0.1); color:var(--green); }
+
+  ::-webkit-scrollbar { width:3px; }
+  ::-webkit-scrollbar-track { background:transparent; }
+  ::-webkit-scrollbar-thumb { background:var(--border); border-radius:4px; }
+</style>
+</head>
+<body>
+<div class="ambient"></div>
+
+<div class="app">
+
+  <!-- Header -->
+  <div class="header">
+    <div class="logo">📉📈 KHARLEEY FX</div>
+    <div class="sub">M15 | EMA+RSI | News Filter | Smart Positioning</div>
+  </div>
+
+  <!-- Connection -->
+  <div class="conn-bar" id="connBar">
+    <div class="conn-pill off" id="pillBroker"><span class="dot r" id="dotBroker"></span> Broker</div>
+    <div class="conn-pill off" id="pillMT5"><span class="dot r" id="dotMT5"></span> MT5</div>
+    <div class="conn-pill off" id="pillBot"><span class="dot r" id="dotBot"></span> Bot</div>
+    <div class="conn-pill off" id="pillNews"><span class="dot r" id="dotNews"></span> News</div>
+  </div>
+
+  <!-- MASTER BOT SWITCH -->
+  <div class="master-switch">
+    <div class="title">🤖 Trading Bot Master Switch</div>
+    <div class="desc">Start or stop all trading activity instantly</div>
+    <label class="big-toggle">
+      <input type="checkbox" id="masterToggle" disabled>
+      <span class="big-slider"></span>
+    </label>
+    <div class="master-status off" id="masterStatus">Bot is OFF — Safe mode</div>
+  </div>
+
+  <!-- NEWS ALERT BANNER -->
+  <div class="news-banner" id="newsBanner">
+    <div class="news-title">⚠️ HIGH IMPACT NEWS DETECTED</div>
+    <div class="news-text" id="newsText">Trading paused automatically to protect your account</div>
+    <div class="countdown" id="newsCountdown">Resuming in 45 minutes</div>
+    <div class="news-sources">
+      <span class="news-src active">📅 ForexFactory</span>
+      <span class="news-src active">📊 Investing.com</span>
+      <span class="news-src active">🐦 Twitter/X</span>
+      <span class="news-src">📰 Bloomberg</span>
+    </div>
+  </div>
+
+  <!-- Risk & Lot Control Panel -->
+  <div class="control-panel" id="riskPanel" style="opacity:0.5; pointer-events:none;">
+    <h3>⚙️ Risk & Position Controls</h3>
+
+    <div class="control-row">
+      <div class="info">
+        <div class="name">Daily Risk Limit</div>
+        <div class="desc">Max % of account to risk today</div>
+      </div>
+      <div class="slider-wrap">
+        <input type="range" id="riskSlider" min="0.5" max="10" step="0.5" value="1" oninput="updateRisk()">
+        <span class="slider-val" id="riskVal">1%</span>
+      </div>
+    </div>
+
+    <div class="control-row">
+      <div class="info">
+        <div class="name">Position Split Mode</div>
+        <div class="desc">One big trade or multiple smaller ones</div>
+      </div>
+    </div>
+    <div class="split-toggle" id="splitToggle">
+      <button class="split-btn active" data-split="1" onclick="setSplit(1)">1 Position<br><span style="font-size:0.7rem;opacity:0.7">All-in</span></button>
+      <button class="split-btn" data-split="2" onclick="setSplit(2)">2 Positions<br><span style="font-size:0.7rem;opacity:0.7">Split</span></button>
+      <button class="split-btn" data-split="3" onclick="setSplit(3)">3 Positions<br><span style="font-size:0.7rem;opacity:0.7">Divided</span></button>
+    </div>
+
+    <div class="lot-display">
+      <div class="lot-title">Lot Size Per Position</div>
+      <div class="lot-size" id="lotSizeDisplay">0.03</div>
+      <div class="lot-breakdown">
+        <span id="lotBreakdown">1% of $10,000 = $100 risk → 0.03 lots per trade</span>
+      </div>
+      <div class="lot-visual" id="lotVisual">
+        <!-- Bars injected by JS -->
+      </div>
+    </div>
+
+    <div class="control-row" style="margin-top:12px; padding-bottom:0;">
+      <div class="info">
+        <div class="name">News Filter</div>
+        <div class="desc">Pause trading around high-impact events</div>
+      </div>
+      <div class="slider-wrap">
+        <input type="range" id="newsBuffer" min="0" max="60" step="5" value="15" oninput="updateNewsBuffer()">
+        <span class="slider-val" id="newsBufVal">15m</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Economic Calendar -->
+  <div class="calendar-panel" id="calendarPanel" style="opacity:0.5; pointer-events:none;">
+    <h3>📅 Economic Calendar</h3>
+    <div id="calendarList">
+      <!-- Populated by JS -->
+    </div>
+  </div>
+
+  <!-- Broker Connect -->
+  <div class="broker-panel" id="brokerPanel">
+    <h3>🔗 Connect Your Broker</h3>
+    <p>Link your MT5 demo to unlock live trading</p>
+    <div class="inp">
+      <label>Account Number</label>
+      <input type="text" id="accNum" value="12345678">
+    </div>
+    <div class="inp">
+      <label>Password</label>
+      <input type="password" id="accPass" value="DemoPass123">
+    </div>
+    <div class="inp">
+      <label>Server</label>
+      <input type="text" id="accServer" value="Exness-MT5Trial">
+    </div>
+    <button class="btn pri" onclick="simulateConnect()">Connect to MT5 Demo</button>
+    <button class="btn sec" onclick="simulateConnect()">Quick Simulate</button>
+  </div>
+
+  <!-- Metrics -->
+  <div class="metrics" id="metricsArea" style="opacity:0.5;">
+    <div class="metric">
+      <div class="lbl">Balance</div>
+      <div class="val c" id="balance">$10,000</div>
+      <div class="sub" id="balChange">—</div>
+    </div>
+    <div class="metric">
+      <div class="lbl">Today's P/L</div>
+      <div class="val" id="todayPL">$0.00</div>
+      <div class="sub" id="plSub">—</div>
+    </div>
+    <div class="metric">
+      <div class="lbl">Win Rate</div>
+      <div class="val a" id="winRate">0%</div>
+      <div class="sub">Target: 60%</div>
+    </div>
+    <div class="metric">
+      <div class="lbl">Open Trades</div>
+      <div class="val c" id="openCount">0/3</div>
+      <div class="sub" id="lotsRisked">0 lots</div>
+    </div>
+  </div>
+
+  <!-- Live Signals -->
+  <div class="section-title">
+    <span class="live-dot"></span> Live Signals
+    <span class="line"></span>
+  </div>
+
+  <div id="pairsArea">
+    <!-- EURUSD -->
+    <div class="pair-card" id="cardEURUSD">
+      <div class="pair-header">
+        <span class="pair-name">EURUSD</span>
+        <span class="signal neutral" id="sigEURUSD">WAITING</span>
+      </div>
+      <div class="price-big" id="priceEURUSD">1.08452</div>
+      <div class="mini-chart" id="chartEURUSD"></div>
+      <div class="pair-grid">
+        <div class="p-stat"><div class="l">EMA 9</div><div class="v" id="ema9EURUSD">—</div></div>
+        <div class="p-stat"><div class="l">EMA 21</div><div class="v" id="ema21EURUSD">—</div></div>
+        <div class="p-stat"><div class="l">RSI</div><div class="v" id="rsiEURUSD">—</div></div>
+      </div>
+    </div>
+    <!-- USDJPY -->
+    <div class="pair-card" id="cardUSDJPY">
+      <div class="pair-header">
+        <span class="pair-name">USDJPY</span>
+        <span class="signal neutral" id="sigUSDJPY">WAITING</span>
+      </div>
+      <div class="price-big" id="priceUSDJPY">147.832</div>
+      <div class="mini-chart" id="chartUSDJPY"></div>
+      <div class="pair-grid">
+        <div class="p-stat"><div class="l">EMA 9</div><div class="v" id="ema9USDJPY">—</div></div>
+        <div class="p-stat"><div class="l">EMA 21</div><div class="v" id="ema21USDJPY">—</div></div>
+        <div class="p-stat"><div class="l">RSI</div><div class="v" id="rsiUSDJPY">—</div></div>
+      </div>
+    </div>
+    <!-- XAUUSD -->
+    <div class="pair-card" id="cardXAUUSD">
+      <div class="pair-header">
+        <span class="pair-name">XAUUSD</span>
+        <span class="signal neutral" id="sigXAUUSD">WAITING</span>
+      </div>
+      <div class="price-big" id="priceXAUUSD">2,345.60</div>
+      <div class="mini-chart" id="chartXAUUSD"></div>
+      <div class="pair-grid">
+        <div class="p-stat"><div class="l">EMA 9</div><div class="v" id="ema9XAUUSD">—</div></div>
+        <div class="p-stat"><div class="l">EMA 21</div><div class="v" id="ema21XAUUSD">—</div></div>
+        <div class="p-stat"><div class="l">RSI</div><div class="v" id="rsiXAUUSD">—</div></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Active Trades -->
+  <div class="section-title">
+    <span>🔥 Active Trades</span>
+    <span class="line"></span>
+  </div>
+  <div class="trades-wrap" id="activeTrades">
+    <div class="t-row h">
+      <div class="c">Pair</div><div class="c">Type</div><div class="c">P/L</div><div class="c">Lots</div>
+    </div>
+    <div class="t-row" id="noActive" style="opacity:0.5;">
+      <div class="c" style="grid-column:1/5; text-align:center;">No active trades</div>
+    </div>
+  </div>
+
+  <!-- Trade History -->
+  <div class="section-title">
+    <span>📋 History</span>
+    <span class="line"></span>
+  </div>
+  <div class="trades-wrap" id="tradeHistory">
+    <div class="t-row h">
+      <div class="c">Pair</div><div class="c">Type</div><div class="c">Result</div><div class="c">P/L</div>
+    </div>
+    <div class="t-row" id="noHistory" style="opacity:0.5;">
+      <div class="c" style="grid-column:1/5; text-align:center;">No trades yet</div>
+    </div>
+  </div>
+
+</div>
+
+<!-- Toast -->
+<div class="toast" id="toast"></div>
+
+<!-- Bottom Nav -->
+<div class="bottom-nav">
+  <div class="nav-item active" onclick="setNav(this)"><span class="ic">📊</span><span class="lb">Dash</span></div>
+  <div class="nav-item" onclick="setNav(this)"><span class="ic">🔥</span><span class="lb">Trades</span></div>
+  <div class="nav-item" onclick="setNav(this)"><span class="ic">📅</span><span class="lb">News</span></div>
+  <div class="nav-item" onclick="setNav(this)"><span class="ic">⚙️</span><span class="lb">Risk</span></div>
+</div>
+
+<script>
+/* =================== STATE =================== */
+let connected = false;
+let botRunning = false;
+let balance = 10000;
+let startBalance = 10000;
+let todayPL = 0;
+let wins = 0, losses = 0;
+let openTrades = [];
+let history = [];
+let tradeId = 0;
+let riskPercent = 1;
+let splitMode = 1; // 1, 2, or 3 positions
+let newsBuffer = 15; // minutes before/after news
+let newsActive = false;
+let newsResumeTime = 0;
+
+/* Simulated news calendar */
+const newsEvents = [
+  { time: Date.now() + 25*60*1000, event: 'US Non-Farm Payrolls', currency: 'USD', impact: 'high', minutesLeft: 25 },
+  { time: Date.now() + 95*60*1000, event: 'FOMC Interest Rate Decision', currency: 'USD', impact: 'high', minutesLeft: 95 },
+  { time: Date.now() + 180*60*1000, event: 'ECB President Speech', currency: 'EUR', impact: 'medium', minutesLeft: 180 },
+  { time: Date.now() + 320*60*1000, event: 'Japan GDP Data', currency: 'JPY', impact: 'medium', minutesLeft: 320 },
+  { time: Date.now() + 480*60*1000, event: 'US CPI Inflation', currency: 'USD', impact: 'high', minutesLeft: 480 },
+];
+
+/* Pair data */
+const pairs = {
+  EURUSD: { price: 1.08452, ema9: 1.08410, ema21: 1.08375, rsi: 58.4, hist: [] },
+  USDJPY: { price: 147.832, ema9: 147.910, ema21: 148.025, rsi: 42.1, hist: [] },
+  XAUUSD: { price: 2345.60, ema9: 2345.80, ema21: 2344.20, rsi: 51.7, hist: [] }
+};
+
+/* =================== UTILS =================== */
+function toast(msg, type='ok') {
+  const t = document.getElementById('toast');
+  t.textContent = msg; t.className = 'toast show ' + type;
+  setTimeout(() => t.className = 'toast', 3000);
+}
+function fmt$(n) { return '$' + Math.abs(n).toFixed(2); }
+function fmtPrice(p, pair) {
+  if(pair==='USDJPY') return p.toFixed(3);
+  if(pair==='XAUUSD') return p.toFixed(2);
+  return p.toFixed(5);
+}
+function setConn(id, on) {
+  const pill = document.getElementById('pill'+id);
+  const dot = document.getElementById('dot'+id);
+  pill.className = 'conn-pill ' + (on?'on':'off');
+  dot.className = 'dot ' + (on?'g':'r');
+}
+function drawChart(id, data, color) {
+  const el = document.getElementById('chart'+id);
+  el.innerHTML = '';
+  const max = Math.max(...data), min = Math.min(...data), range = max-min||1;
+  data.forEach(v => {
+    const h = ((v-min)/range)*100;
+    const b = document.createElement('div');
+    b.className = 'm-bar'; b.style.height = Math.max(8,h)+'%'; b.style.background = color;
+    el.appendChild(b);
+  });
+}
+
+/* =================== LOT SIZE CALCULATOR =================== */
+function calculateLotSize() {
+  // $ risk per position = (balance * risk%) / splitMode
+  const riskAmount = (balance * (riskPercent/100)) / splitMode;
+  // Assume 30 pip SL, standard calc: lot = risk / (pipValue * pips)
+  // Simplified: for $10k balance, 1% = $100, approx 0.03 lots per position
+  const baseLot = (balance / 10000) * (riskPercent / 100) * 3 / splitMode;
+  const lot = Math.max(0.01, Math.round(baseLot * 100) / 100);
+  return { lot, riskAmount };
+}
+function updateLotDisplay() {
+  const { lot, riskAmount } = calculateLotSize();
+  document.getElementById('lotSizeDisplay').textContent = lot.toFixed(2);
+
+  const totalRisk = riskAmount * splitMode;
+  const totalLots = lot * splitMode;
+  document.getElementById('lotBreakdown').innerHTML =
+    `${riskPercent}% of $${balance.toFixed(0)} = $${totalRisk.toFixed(0)} total risk → ` +
+    `<strong>${lot.toFixed(2)} lots × ${splitMode} position${splitMode>1?'s':''}</strong> = ${totalLots.toFixed(2)} lots`;
+
+  // Visual bars
+  const vis = document.getElementById('lotVisual');
+  vis.innerHTML = '';
+  for(let i=0; i<3; i++) {
+    const bar = document.createElement('div');
+    bar.className = 'lot-bar';
+    const fill = document.createElement('div');
+    fill.className = 'fill';
+    fill.style.height = (i < splitMode ? '100%' : '20%');
+    fill.style.opacity = i < splitMode ? '1' : '0.2';
+    const label = document.createElement('div');
+    label.className = 'label';
+    label.textContent = i < splitMode ? lot.toFixed(2) : '—';
+    bar.appendChild(fill);
+    bar.appendChild(label);
+    vis.appendChild(bar);
+  }
+}
+function updateRisk() {
+  riskPercent = parseFloat(document.getElementById('riskSlider').value);
+  document.getElementById('riskVal').textContent = riskPercent + '%';
+  updateLotDisplay();
+}
+function updateNewsBuffer() {
+  newsBuffer = parseInt(document.getElementById('newsBuffer').value);
+  document.getElementById('newsBufVal').textContent = newsBuffer + 'm';
+}
+function setSplit(n) {
+  splitMode = n;
+  document.querySelectorAll('.split-btn').forEach(b => {
+    b.classList.toggle('active', parseInt(b.dataset.split) === n);
+  });
+  updateLotDisplay();
+}
+
+/* =================== CALENDAR =================== */
+function renderCalendar() {
+  const list = document.getElementById('calendarList');
+  list.innerHTML = '';
+  newsEvents.forEach((ev, idx) => {
+    const now = Date.now();
+    const minLeft = Math.max(0, Math.floor((ev.time - now)/60000));
+    const row = document.createElement('div');
+    row.className = 'cal-row';
+    const dotClass = ev.impact==='high'?'high':(ev.impact==='medium'?'medium':'low');
+    const timeText = minLeft === 0 ? 'NOW' : (minLeft < 60 ? minLeft + ' min' : Math.floor(minLeft/60)+'h '+(minLeft%60)+'m');
+    const isUrgent = minLeft <= newsBuffer && ev.impact === 'high';
+    row.innerHTML = `
+      <span class="impact-dot ${dotClass}"></span>
+      <div class="cal-info">
+        <div class="event" style="${isUrgent?'color:var(--amber)':''}">${ev.event}</div>
+        <div class="curr">${ev.currency} • ${ev.impact.toUpperCase()} IMPACT</div>
+      </div>
+      <div class="cal-time"><span class="when">${timeText}</span></div>
+    `;
+    list.appendChild(row);
+  });
+}
+function checkNewsBlock() {
+  const now = Date.now();
+  let shouldBlock = false;
+  let nearestResume = 0;
+  newsEvents.forEach(ev => {
+    const diffMin = (ev.time - now) / 60000;
+    if(ev.impact === 'high' && Math.abs(diffMin) <= newsBuffer) {
+      shouldBlock = true;
+      nearestResume = Math.max(nearestResume, ev.time + newsBuffer*60000);
+    }
+  });
+
+  const banner = document.getElementById('newsBanner');
+  if(shouldBlock) {
+    if(!newsActive) {
+      newsActive = true;
+      banner.classList.add('show');
+      toast('High-impact news detected — trading paused!', 'warn');
+      // Pause bot if running
+      if(botRunning) {
+        document.getElementById('masterToggle').checked = false;
+        botRunning = false;
+        document.getElementById('masterStatus').textContent = 'Bot paused — news protection active';
+        document.getElementById('masterStatus').className = 'master-status news';
+      }
+    }
+    const mins = Math.ceil((nearestResume - now)/60000);
+    document.getElementById('newsCountdown').textContent = `News buffer active — resuming in ~${mins} min`;
+  } else {
+    if(newsActive) {
+      newsActive = false;
+      banner.classList.remove('show');
+      toast('News window cleared — bot can resume', 'ok');
+      document.getElementById('masterStatus').textContent = botRunning ? 'Bot is ACTIVE — scanning' : 'Bot is OFF — Safe mode';
+      document.getElementById('masterStatus').className = botRunning ? 'master-status on' : 'master-status off';
+    }
+  }
+}
+
+/* =================== CONNECTION =================== */
+function simulateConnect() {
+  toast('Connecting to MT5...', 'ok');
+  setTimeout(() => {
+    connected = true;
+    setConn('Broker', true);
+    setConn('MT5', true);
+    setConn('Bot', true);
+    setConn('News', true);
+    document.getElementById('brokerPanel').classList.add('hidden');
+    document.getElementById('masterToggle').disabled = false;
+    document.getElementById('riskPanel').style.opacity = '1';
+    document.getElementById('riskPanel').style.pointerEvents = 'all';
+    document.getElementById('calendarPanel').style.opacity = '1';
+    document.getElementById('calendarPanel').style.pointerEvents = 'all';
+    document.getElementById('metricsArea').style.opacity = '1';
+    document.getElementById('pairsArea').style.opacity = '1';
+    updateLotDisplay();
+    toast('Connected to MT5 Demo + News Feed!', 'ok');
+  }, 1500);
+}
+
+/* =================== MASTER TOGGLE =================== */
+document.getElementById('masterToggle').addEventListener('change', function() {
+  if(!connected) { this.checked = false; return; }
+  if(newsActive) {
+    this.checked = false;
+    toast('Cannot start — high-impact news detected!', 'err');
+    return;
+  }
+  botRunning = this.checked;
+  const st = document.getElementById('masterStatus');
+  if(botRunning) {
+    st.textContent = 'Bot is ACTIVE — scanning markets';
+    st.className = 'master-status on';
+    toast('Bot activated! Monitoring EURUSD, USDJPY, XAUUSD', 'ok');
+  } else {
+    st.textContent = 'Bot is OFF — Safe mode';
+    st.className = 'master-status off';
+    toast('Bot stopped — no new trades', 'warn');
+  }
+});
+
+/* =================== PRICE ENGINE =================== */
+function startPrices() {
+  setInterval(() => {
+    Object.keys(pairs).forEach(k => {
+      const p = pairs[k];
+      const move = (Math.random()-0.5) * (k==='XAUUSD'?0.4:(k==='USDJPY'?0.025:0.00012));
+      p.price += move;
+      p.ema9 += move * 0.7;
+      p.ema21 += move * 0.3;
+      p.rsi = Math.max(18, Math.min(82, p.rsi + (Math.random()-0.5)*2.5));
+      p.hist.push(p.price);
+      if(p.hist.length > 30) p.hist.shift();
+    });
+    updatePairsUI();
+  }, 2000);
+}
+function updatePairsUI() {
+  Object.keys(pairs).forEach(k => {
+    const p = pairs[k];
+    document.getElementById('price'+k).textContent = fmtPrice(p.price, k);
+    document.getElementById('ema9'+k).textContent = fmtPrice(p.ema9, k);
+    document.getElementById('ema21'+k).textContent = fmtPrice(p.ema21, k);
+    document.getElementById('rsi'+k).textContent = p.rsi.toFixed(1);
+
+    let sig = 'NEUTRAL';
+    if(p.ema9 > p.ema21 && p.rsi < 68 && p.rsi > 42) sig = 'BUY';
+    else if(p.ema9 < p.ema21 && p.rsi > 32 && p.rsi < 58) sig = 'SELL';
+    const el = document.getElementById('sig'+k);
+    el.className = 'signal ' + sig.toLowerCase();
+    el.textContent = sig;
+
+    const priceEl = document.getElementById('price'+k);
+    priceEl.className = 'price-big ' + (p.price > p.ema9 ? 'g' : 'r');
+
+    const col = p.ema9 > p.ema21 ? 'var(--green)' : 'var(--red)';
+    if(p.hist.length > 5) drawChart(k, p.hist, col);
+  });
+  // Update open trades P/L
+  openTrades.forEach(t => {
+    const p = pairs[t.pair];
+    const diff = t.type==='BUY' ? (p.price - t.entry) : (t.entry - p.price);
+    const mult = t.pair==='XAUUSD'?100:(t.pair==='USDJPY'?1000:100000);
+    t.pl = diff * mult * t.lot;
+  });
+  renderActive();
+  updateMetrics();
+}
+
+/* =================== TRADING ENGINE =================== */
+function startBotEngine() {
+  setInterval(() => {
+    if(!botRunning || !connected || newsActive) return;
+    Object.keys(pairs).forEach(k => {
+      const p = pairs[k];
+      if(openTrades.length >= 3) return;
+      if(openTrades.find(t => t.pair === k)) return;
+      const sig = p.ema9 > p.ema21 && p.rsi < 65 && p.rsi > 45 ? 'BUY' :
+                  p.ema9 < p.ema21 && p.rsi > 35 && p.rsi < 55 ? 'SELL' : null;
+      if(sig) {
+        const { lot } = calculateLotSize();
+        enterTrade(k, sig, p.price, lot);
+      }
+    });
+  }, 6000);
+
+  // Auto-close after time or random TP/SL
+  setInterval(() => {
+    openTrades.forEach((t, i) => {
+      const age = (Date.now() - t.time) / 1000;
+      if(age > 120 && Math.random() < 0.12) {
+        closeTrade(i, t.pl > 0 ? 'WIN' : 'LOSS');
+      }
+      if(age > 30 * 60) { // 30 min max
+        closeTrade(i, t.pl > 0 ? 'WIN' : 'LOSS');
+      }
+    });
+  }, 4000);
+}
+function enterTrade(pair, type, price, lot) {
+  tradeId++;
+  openTrades.push({ id: tradeId, pair, type, entry: price, lot, pl: 0, time: Date.now() });
+  toast(`${pair} ${type} — ${lot.toFixed(2)} lots opened`, 'ok');
+  renderActive();
+}
+function closeTrade(idx, result) {
+  const t = openTrades[idx];
+  todayPL += t.pl;
+  balance += t.pl;
+  if(t.pl > 0) wins++; else losses++;
+  history.unshift({ ...t, result, closeTime: new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}) });
+  if(history.length > 20) history.pop();
+  openTrades.splice(idx, 1);
+  toast(`${t.pair} ${result} — ${t.pl>=0?'+':''}${t.pl.toFixed(2)}`, t.pl>=0?'ok':'err');
+  renderActive();
+  renderHistory();
+  updateLotDisplay(); // recalc lots with new balance
+}
+
+/* =================== RENDERING =================== */
+function renderActive() {
+  const box = document.getElementById('activeTrades');
+  box.innerHTML = `
+    <div class="t-row h"><div class="c">Pair</div><div class="c">Type</div><div class="c">P/L</div><div class="c">Lots</div></div>`;
+  if(openTrades.length === 0) {
+    box.innerHTML += `<div class="t-row" style="opacity:0.5;"><div class="c" style="grid-column:1/5; text-align:center;">No active trades</div></div>`;
+    return;
+  }
+  let totalLots = 0;
+  openTrades.forEach(t => {
+    totalLots += t.lot;
+    const age = Math.floor((Date.now()-t.time)/60000);
+    const col = t.pl>=0?'g':'r';
+    box.innerHTML += `
+      <div class="t-row fade-in">
+        <div class="c"><strong>${t.pair}</strong></div>
+        <div class="c"><span class="badge ${t.type.toLowerCase()}">${t.type}</span></div>
+        <div class="c ${col}">${t.pl>=0?'+':''}${t.pl.toFixed(2)}</div>
+        <div class="c">${t.lot.toFixed(2)}</div>
+      </div>`;
+  });
+  document.getElementById('lotsRisked').textContent = totalLots.toFixed(2) + ' lots';
+}
+function renderHistory() {
+  const box = document.getElementById('tradeHistory');
+  box.innerHTML = `
+    <div class="t-row h"><div class="c">Pair</div><div class="c">Type</div><div class="c">Result</div><div class="c">P/L</div></div>`;
+  if(history.length === 0) {
+    box.innerHTML += `<div class="t-row" style="opacity:0.5;"><div class="c" style="grid-column:1/5; text-align:center;">No trades yet</div></div>`;
+    return;
+  }
+  history.forEach(t => {
+    const col = t.pl>=0?'g':'r';
+    box.innerHTML += `
+      <div class="t-row fade-in">
+        <div class="c"><strong>${t.pair}</strong><br><span style="font-size:0.65rem;color:var(--text-dim)">${t.closeTime}</span></div>
+        <div class="c"><span class="badge ${t.type.toLowerCase()}">${t.type}</span></div>
+        <div class="c"><span class="badge ${t.result.toLowerCase()}">${t.result}</span></div>
+        <div class="c ${col}">${t.pl>=0?'+':''}${t.pl.toFixed(2)}</div>
+      </div>`;
+  });
+}
+function updateMetrics() {
+  const total = wins + losses;
+  const wr = total > 0 ? (wins/total*100).toFixed(1) : '0.0';
+  document.getElementById('balance').textContent = fmt$(balance);
+  document.getElementById('todayPL').textContent = (todayPL>=0?'+':'') + fmt$(todayPL).replace('$','');
+  document.getElementById('todayPL').className = 'val ' + (todayPL>=0?'g':'r');
+  document.getElementById('winRate').textContent = wr + '%';
+  document.getElementById('openCount').textContent = openTrades.length + '/3';
+
+  const balChg = ((balance-startBalance)/startBalance*100).toFixed(2);
+  document.getElementById('balChange').textContent = (balance>=startBalance?'+':'') + balChg + '%';
+  document.getElementById('balChange').style.color = balance>=startBalance?'var(--green)':'var(--red)';
+  document.getElementById('plSub').textContent = (todayPL>=0?'+':'') + todayPL.toFixed(2) + ' today';
+  document.getElementById('plSub').style.color = todayPL>=0?'var(--green)':'var(--red)';
+}
+
+/* =================== NAV =================== */
+function setNav(el) {
+  document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+  el.classList.add('active');
+}
+
+/* =================== INIT =================== */
+Object.keys(pairs).forEach(k => {
+  for(let i=0; i<30; i++) pairs[k].hist.push(pairs[k].price + (Math.random()-0.5)*0.008);
+});
+
+updateRisk();
+renderCalendar();
+startPrices();
+startBotEngine();
+setInterval(() => { renderCalendar(); checkNewsBlock(); }, 5000);
+</script>
+</body>
+</html>
